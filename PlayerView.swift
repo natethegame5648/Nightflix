@@ -1,3 +1,4 @@
+import AVKit
 import AVFoundation
 import SwiftUI
 
@@ -97,10 +98,13 @@ struct PlayerView: View {
                     .shadow(color: .black.opacity(0.6), radius: 6)
                     .allowsHitTesting(false)
 
-                // The close control sits top-right: VidFast keeps its server picker in
-                // the top-left corner.
+                // Keep app controls top-right: VidFast keeps its server picker in the
+                // top-left corner.
                 HStack {
                     Spacer()
+
+                    AirPlayRoutePicker(accent: UIColor(accent))
+                        .frame(width: 44, height: 44)
 
                     Button {
                         close()
@@ -314,6 +318,22 @@ struct PlayerView: View {
 
     private static func deactivatePlaybackAudioSession() {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+
+private struct AirPlayRoutePicker: UIViewRepresentable {
+    let accent: UIColor
+
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let routePicker = AVRoutePickerView()
+        routePicker.tintColor = .white
+        routePicker.activeTintColor = accent
+        routePicker.accessibilityLabel = "AirPlay"
+        return routePicker
+    }
+
+    func updateUIView(_ routePicker: AVRoutePickerView, context: Context) {
+        routePicker.activeTintColor = accent
     }
 }
 
