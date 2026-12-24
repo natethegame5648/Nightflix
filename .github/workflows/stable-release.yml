@@ -20,8 +20,8 @@ concurrency:
 
 jobs:
   update:
-    name: Update stable release metadata
-    runs-on: ubuntu-latest
+    name: Build and publish stable release
+    runs-on: macos-latest
 
     steps:
       - name: Checkout
@@ -73,19 +73,30 @@ jobs:
             git push origin "refs/tags/$TAG_NAME"
           fi
 
+      - name: Build unsigned IPA for sideloading
+        id: ipa
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.release.outputs.marketing_version }}
+        run: bash ci/build-unsigned-ipa.sh
+
       - name: Publish GitHub release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ steps.release.outputs.tag_name }}
+          IPA_PATH: ${{ steps.ipa.outputs.ipa_path }}
         run: |
           set -euo pipefail
-          release_body="<!-- intentionally blank -->"
+          release_body="Unsigned iOS IPA for sideloading. Sign it with Sideloadly before installation."
 
           if gh release view "$TAG_NAME" > /dev/null 2>&1; then
-            gh release edit "$TAG_NAME" --title "$TAG_NAME" --notes "$release_body" --latest
+            gh release edit "$TAG_NAME" --title "$TAG_NAME" --notes "$release_body" --draft=false --latest
+            gh release upload "$TAG_NAME" "$IPA_PATH" --clobber
           else
-            gh release create "$TAG_NAME" --title "$TAG_NAME" --notes "$release_body" --latest --verify-tag
+            gh release create "$TAG_NAME" --title "$TAG_NAME" --notes "$release_body" --draft --verify-tag
+            gh release upload "$TAG_NAME" "$IPA_PATH"
+            gh release edit "$TAG_NAME" --draft=false --latest
           fi
 
       - name: Checkout default branch for release metadata
