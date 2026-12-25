@@ -33,4 +33,13 @@ jobs:
           build
 
       - name: Build unsigned iOS IPA
+        id: ipa
         run: bash ci/build-unsigned-ipa.sh
+
+      - name: Upload unsigned iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nightflix-unsigned-ipa-${{ github.sha }}
+          path: ${{ steps.ipa.outputs.ipa_path }}
+          if-no-files-found: error
+          retention-days: 30
