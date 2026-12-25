@@ -312,8 +312,6 @@ struct PlayerView: View {
             withAnimation(.easeOut(duration: 0.2)) {
                 isSourceUnavailable = true
             }
-        case .mediaCommandFailure(let command):
-            airPlaySession.recordMediaCommandFailure(command)
         case .progress(let event):
             handleProgress(event)
         }

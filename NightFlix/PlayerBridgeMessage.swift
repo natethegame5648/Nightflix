@@ -16,8 +16,6 @@ enum PlayerBridgeMessage: Equatable {
     case sourceUnavailable
     /// The user touched the player page.
     case userInteraction
-    /// A native transport command was rejected by an HTML media element.
-    case mediaCommandFailure(String)
 
     init?(payload: Any) {
         guard let root = Self.dictionary(from: payload) else { return nil }
@@ -25,11 +23,6 @@ enum PlayerBridgeMessage: Equatable {
         switch root["type"] as? String {
         case "NIGHTFLIX_INTERACTION":
             self = .userInteraction
-            return
-        case "NIGHTFLIX_MEDIA_COMMAND_FAILURE":
-            guard let command = root["command"] as? String,
-                  ["play", "pause", "seek"].contains(command) else { return nil }
-            self = .mediaCommandFailure(command)
             return
         case "MEDIA_DATA":
             // VidFast's periodic dump of its own local watch history — the

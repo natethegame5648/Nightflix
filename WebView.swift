@@ -55,13 +55,6 @@ struct WebView: UIViewRepresentable {
         )
         contentController.addUserScript(
             WKUserScript(
-                source: Self.mediaControlScript(token: airPlaySession.mediaControlToken),
-                injectionTime: .atDocumentStart,
-                forMainFrameOnly: false
-            )
-        )
-        contentController.addUserScript(
-            WKUserScript(
                 source: Self.resumeLoopGuardScript,
                 injectionTime: .atDocumentStart,
                 forMainFrameOnly: true
@@ -96,78 +89,6 @@ struct WebView: UIViewRepresentable {
         webView.pauseAllMediaPlayback(completionHandler: nil)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: messageHandlerName)
         coordinator.airPlaySession.detach(webView)
-    }
-
-    private static func mediaControlScript(token: String) -> String {
-        """
-        (function () {
-            "use strict";
-            var token = "\(token)";
-            var marker = "__nightflixMediaControlInstalled";
-            if (window[marker]) { return; }
-            window[marker] = true;
-
-            window.addEventListener("message", function (event) {
-                var message = event.data;
-                if (!message || message.token !== token ||
-                    (event.source !== window && event.source !== window.parent)) {
-                    return;
-                }
-
-                if (message.type === "NIGHTFLIX_MEDIA_COMMAND_FAILURE") {
-                    if (window.parent !== window) {
-                        try { window.parent.postMessage(message, "*"); } catch (e) {}
-                    }
-                    return;
-                }
-                if (message.type !== "NIGHTFLIX_MEDIA_COMMAND") { return; }
-
-                for (var i = 0; i < window.frames.length; i++) {
-                    try { window.frames[i].postMessage(message, "*"); } catch (e) {}
-                }
-
-                function reportFailure() {
-                    var failure = {
-                        type: "NIGHTFLIX_MEDIA_COMMAND_FAILURE",
-                        token: token,
-                        command: message.command
-                    };
-                    if (window.parent !== window) {
-                        try { window.parent.postMessage(failure, "*"); } catch (e) {}
-                    } else {
-                        var handlers = window.webkit && window.webkit.messageHandlers;
-                        var channel = handlers && handlers.\(messageHandlerName);
-                        if (channel) { channel.postMessage(failure); }
-                    }
-                }
-
-                var media = document.querySelectorAll("video, audio");
-                for (var j = 0; j < media.length; j++) {
-                    var element = media[j];
-                    try {
-                        if (message.command === "play") {
-                            var result = element.play();
-                            if (result && typeof result.catch === "function") {
-                                result.catch(reportFailure);
-                            }
-                        } else if (message.command === "pause") {
-                            element.pause();
-                        } else if (message.command === "seek" &&
-                                   Number.isFinite(message.position) &&
-                                   Number.isFinite(element.duration) &&
-                                   element.duration > 0) {
-                            element.currentTime = Math.max(
-                                0,
-                                Math.min(message.position, element.duration)
-                            );
-                        }
-                    } catch (e) {
-                        reportFailure();
-                    }
-                }
-            }, false);
-        })();
-        """
     }
 
     /// Keeps the player's controls responsive on pages that also carry pop-up ad scripts.
@@ -346,9 +267,6 @@ struct WebView: UIViewRepresentable {
         }
 
         function shouldForward(payload) {
-            if (payload.type === "NIGHTFLIX_MEDIA_COMMAND_FAILURE") {
-                return true;
-            }
             if (payload.type === "PLAYER_EVENT") {
                 return !!payload.data && typeof payload.data === "object";
             }

@@ -29,15 +29,12 @@ final class AirPlayPlaybackSession: ObservableObject {
     @Published private(set) var routeState: RouteState = .local
     @Published private(set) var isRoutePickerPresented = false
 
-    let mediaControlToken = UUID().uuidString
-
     private let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "NightFlix",
         category: "AirPlay"
     )
     private let audioSession = AVAudioSession.sharedInstance()
     private let nowPlayingCenter = MPNowPlayingInfoCenter.default()
-    private let remoteCommandCenter = MPRemoteCommandCenter.shared()
 
     private weak var webView: WKWebView?
     private var item: WatchItem?
@@ -47,7 +44,6 @@ final class AirPlayPlaybackSession: ObservableObject {
     private var artworkTask: Task<Void, Never>?
     private var routeObserver: NSObjectProtocol?
     private var interruptionObserver: NSObjectProtocol?
-    private var commandTargets: [(MPRemoteCommand, Any)] = []
     private var suspensionReasons = Set<SuspensionReason>()
     private var wasPlayingBeforeInterruption = false
 
@@ -74,7 +70,6 @@ final class AirPlayPlaybackSession: ObservableObject {
         }
 
         registerForAudioSessionNotifications()
-        registerRemoteCommands()
         refreshRouteState()
         loadArtwork(for: item)
     }
@@ -83,7 +78,6 @@ final class AirPlayPlaybackSession: ObservableObject {
         artworkTask?.cancel()
         artworkTask = nil
         removeAudioSessionObservers()
-        removeRemoteCommands()
         suspensionReasons.removeAll()
         isRoutePickerPresented = false
         wasPlayingBeforeInterruption = false
@@ -107,13 +101,11 @@ final class AirPlayPlaybackSession: ObservableObject {
         guard self.webView !== webView else { return }
         self.webView = webView
         applyMediaSuspensionState()
-        updateRemoteCommandAvailability()
     }
 
     func detach(_ webView: WKWebView) {
         guard self.webView === webView else { return }
         self.webView = nil
-        updateRemoteCommandAvailability()
     }
 
     func willPresentRoutePicker() {
@@ -151,11 +143,6 @@ final class AirPlayPlaybackSession: ObservableObject {
         }
 
         updateNowPlayingInfo()
-        updateRemoteCommandAvailability()
-    }
-
-    func recordMediaCommandFailure(_ command: String) {
-        logger.error("The embedded media element rejected the native \(command, privacy: .public) command.")
     }
 
     func refreshRouteState() {
@@ -239,9 +226,6 @@ final class AirPlayPlaybackSession: ObservableObject {
             if wasPlayingBeforeInterruption, options.contains(.shouldResume) {
                 do {
                     try audioSession.setActive(true)
-                    if suspensionReasons.isEmpty {
-                        sendMediaCommand("play")
-                    }
                 } catch {
                     logger.error("Could not reactivate playback after an audio interruption: \(error.localizedDescription, privacy: .private)")
                 }
@@ -260,128 +244,6 @@ final class AirPlayPlaybackSession: ObservableObject {
 
     private func applyMediaSuspensionState() {
         webView?.setAllMediaPlaybackSuspended(!suspensionReasons.isEmpty, completionHandler: nil)
-        updateRemoteCommandAvailability()
-    }
-
-    private func registerRemoteCommands() {
-        removeRemoteCommands()
-
-        addTarget(for: remoteCommandCenter.playCommand) { [weak self] in
-            guard let self else { return }
-            self.sendMediaCommand("play")
-        }
-
-        addTarget(for: remoteCommandCenter.pauseCommand) { [weak self] in
-            guard let self else { return }
-            self.sendMediaCommand("pause")
-        }
-
-        addTarget(for: remoteCommandCenter.togglePlayPauseCommand) { [weak self] in
-            guard let self else { return }
-            self.sendMediaCommand(self.playbackState == .playing ? "pause" : "play")
-        }
-
-        let positionCommand = remoteCommandCenter.changePlaybackPositionCommand
-        let positionToken = positionCommand.addTarget { [weak self] commandEvent in
-            guard let self,
-                  let event = commandEvent as? MPChangePlaybackPositionCommandEvent else {
-                return .commandFailed
-            }
-            Task { @MainActor [weak self] in
-                self?.sendMediaCommand("seek", position: event.positionTime)
-            }
-            return .success
-        }
-        commandTargets.append((positionCommand, positionToken))
-
-        remoteCommandCenter.skipForwardCommand.preferredIntervals = [10]
-        addTarget(for: remoteCommandCenter.skipForwardCommand) { [weak self] in
-            guard let self, let latestProgress = self.latestProgress else { return }
-            self.sendMediaCommand("seek", position: latestProgress.currentTime + 10)
-        }
-
-        remoteCommandCenter.skipBackwardCommand.preferredIntervals = [10]
-        addTarget(for: remoteCommandCenter.skipBackwardCommand) { [weak self] in
-            guard let self, let latestProgress = self.latestProgress else { return }
-            self.sendMediaCommand("seek", position: max(latestProgress.currentTime - 10, 0))
-        }
-        updateRemoteCommandAvailability()
-    }
-
-    private func addTarget(for command: MPRemoteCommand, action: @escaping () -> Void) {
-        let token = command.addTarget { _ in
-            Task { @MainActor in
-                action()
-            }
-            return .success
-        }
-        commandTargets.append((command, token))
-    }
-
-    private func removeRemoteCommands() {
-        for (command, token) in commandTargets {
-            command.removeTarget(token)
-        }
-        commandTargets.removeAll()
-
-        remoteCommandCenter.playCommand.isEnabled = false
-        remoteCommandCenter.pauseCommand.isEnabled = false
-        remoteCommandCenter.togglePlayPauseCommand.isEnabled = false
-        remoteCommandCenter.changePlaybackPositionCommand.isEnabled = false
-        remoteCommandCenter.skipForwardCommand.isEnabled = false
-        remoteCommandCenter.skipBackwardCommand.isEnabled = false
-    }
-
-    private func updateRemoteCommandAvailability() {
-        let canControlPlayback = item != nil && webView != nil && suspensionReasons.isEmpty
-        remoteCommandCenter.playCommand.isEnabled = canControlPlayback
-        remoteCommandCenter.pauseCommand.isEnabled = canControlPlayback
-        remoteCommandCenter.togglePlayPauseCommand.isEnabled = canControlPlayback
-        let canSeek = canControlPlayback && (latestProgress?.duration ?? 0) > 0
-        remoteCommandCenter.changePlaybackPositionCommand.isEnabled = canSeek
-        remoteCommandCenter.skipForwardCommand.isEnabled = canSeek
-        remoteCommandCenter.skipBackwardCommand.isEnabled = canSeek
-    }
-
-    @discardableResult
-    private func sendMediaCommand(_ command: String, position: Double? = nil) -> Bool {
-        guard item != nil else {
-            logger.error("Cannot deliver a native media command without an active player.")
-            return false
-        }
-        guard suspensionReasons.isEmpty else {
-            logger.error("Cannot deliver the \(command, privacy: .public) command while playback is suspended.")
-            return false
-        }
-        guard let webView else {
-            logger.error("Cannot deliver the \(command, privacy: .public) command because the player WebView is unavailable.")
-            return false
-        }
-        if let position, !position.isFinite {
-            logger.error("Rejected a native seek command with a non-finite position.")
-            return false
-        }
-
-        var message: [String: Any] = [
-            "type": "NIGHTFLIX_MEDIA_COMMAND",
-            "token": mediaControlToken,
-            "command": command
-        ]
-        if let position {
-            message["position"] = position
-        }
-
-        guard let data = try? JSONSerialization.data(withJSONObject: message),
-              let json = String(data: data, encoding: .utf8) else {
-            logger.error("Could not encode a native media command.")
-            return false
-        }
-
-        webView.evaluateJavaScript("window.postMessage(\(json), '*')") { [weak self] _, error in
-            guard let error else { return }
-            self?.logger.error("Could not deliver a native media command: \(error.localizedDescription, privacy: .private)")
-        }
-        return true
     }
 
     private func loadArtwork(for item: WatchItem) {
