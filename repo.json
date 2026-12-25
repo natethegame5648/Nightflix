@@ -22,11 +22,11 @@
       "screenshots": [],
       "versions": [
         {
-          "downloadURL": "https://github.com/natethegame5648/Nightflix/releases/download/v4.2/Nightflix-v4.2-unsigned.ipa",
-          "size": 6338248,
-          "version": "4.2",
+          "downloadURL": "https://github.com/natethegame5648/Nightflix/releases/download/v4.3/Nightflix-v4.3-unsigned.ipa",
+          "size": 6339354,
+          "version": "4.3",
           "buildVersion": "1",
-          "date": "2026-12-25T03:41:54Z",
+          "date": "2026-12-25T13:27:39Z",
           "localizedDescription": "Fixes player buttons (fullscreen, settings, skip) that often did not respond to taps.",
           "minOSVersion": "17.0"
         }
@@ -35,10 +35,10 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "4.2",
-      "versionDate": "2026-12-25T03:41:54Z",
-      "size": 6338248,
-      "downloadURL": "https://github.com/natethegame5648/Nightflix/releases/download/v4.2/Nightflix-v4.2-unsigned.ipa"
+      "version": "4.3",
+      "versionDate": "2026-12-25T13:27:39Z",
+      "size": 6339354,
+      "downloadURL": "https://github.com/natethegame5648/Nightflix/releases/download/v4.3/Nightflix-v4.3-unsigned.ipa"
     }
   ],
   "news": []
