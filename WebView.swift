@@ -77,6 +77,7 @@ struct WebView: UIViewRepresentable {
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
         // Stop audio immediately when the player closes instead of waiting for
         // the web view to be deallocated.
+        coordinator.cancelLoadTimeout()
         webView.stopLoading()
         webView.pauseAllMediaPlayback(completionHandler: nil)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: messageHandlerName)
@@ -240,6 +241,8 @@ struct WebView: UIViewRepresentable {
         let airPlaySession: AirPlayPlaybackSession
         private var requestedURL: URL?
         private var requestedReloadToken: Int?
+        private var loadTimeoutWorkItem: DispatchWorkItem?
+        private var loadGeneration = 0
         /// The provider's "brand" label, used to keep new-window player links in this
         /// WebView without opening unrelated pop-ups.
         private var allowedBrandLabel: String?
@@ -274,6 +277,7 @@ struct WebView: UIViewRepresentable {
             requestedReloadToken = reloadToken
             allowedBrandLabel = Self.brandLabel(of: url.host)
             updateState(isLoading: true, errorMessage: nil)
+            scheduleLoadTimeout()
             webView.load(URLRequest(url: url))
         }
 
@@ -282,6 +286,7 @@ struct WebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            cancelLoadTimeout()
             updateState(isLoading: false)
         }
 
@@ -335,12 +340,37 @@ struct WebView: UIViewRepresentable {
 
         private func handleLoadFailure(_ error: Error, in webView: WKWebView) {
             guard !error.isNonFatalWebKitNavigationFailure else {
+                if !webView.isLoading {
+                    cancelLoadTimeout()
+                }
                 updateState(isLoading: webView.isLoading)
                 return
             }
 
+            cancelLoadTimeout()
             logger.error("The provider player failed to load: \(error.localizedDescription, privacy: .private)")
             updateState(isLoading: false, errorMessage: Self.userFacingMessage(for: error))
+        }
+
+        private func scheduleLoadTimeout() {
+            cancelLoadTimeout()
+            let generation = loadGeneration
+            let timeout = DispatchWorkItem { [weak self] in
+                guard let self, self.loadGeneration == generation else { return }
+                self.logger.error("The provider player did not finish loading before the timeout.")
+                self.updateState(
+                    isLoading: false,
+                    errorMessage: "The player is taking too long to load. Check your connection or try again."
+                )
+            }
+            loadTimeoutWorkItem = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: timeout)
+        }
+
+        func cancelLoadTimeout() {
+            loadGeneration += 1
+            loadTimeoutWorkItem?.cancel()
+            loadTimeoutWorkItem = nil
         }
 
         private static func userFacingMessage(for error: Error) -> String {
