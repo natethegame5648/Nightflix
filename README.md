@@ -28,6 +28,7 @@ Add the <a href="https://frizzlem.github.io/Nightflix/">repo to Feather</a>
 - Search for movies and TV shows.
 - View posters, years, categories, and basic details.
 - Open movies or episodes through your added provider when available.
+- Choose AirPlay receivers with the iOS system picker and see the active receiver in the player.
 - Continue watching items you previously opened.
 - Save titles to My List.
 - Browse categories.
@@ -42,6 +43,8 @@ Nightflix has two main parts:
 2. Your streaming provider is used for playback. You add the provider URL during setup or later in Settings. When you press play, Nightflix tries to open the matching movie or episode through that provider.
 
 Whether a title can actually play depends on your provider. If the provider does not have that title, does not support the link format, or is unavailable, Nightflix cannot play it.
+
+AirPlay receiver discovery and routing use Apple's system interface. Playback controls, stream quality, and subtitle behavior remain dependent on the provider's embedded player.
 
 ## First setup
 
