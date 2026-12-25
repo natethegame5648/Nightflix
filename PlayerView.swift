@@ -1,6 +1,6 @@
 import AVKit
-import AVFoundation
 import SwiftUI
+import UIKit
 
 /// Full-screen player: the provider's web player edge to edge, rotated to landscape on
 /// iPhone, with a minimal auto-hiding top bar (back + title) that reappears whenever the
@@ -18,6 +18,8 @@ struct PlayerView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.nightflixAccent) private var accent
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var isLoading = true
     @State private var errorMessage: String?
@@ -25,7 +27,7 @@ struct PlayerView: View {
     @State private var reloadToken = 0
     @State private var lastPersistedSeconds: Double = -.greatestFiniteMagnitude
     @State private var latestProgressEvent: PlayerProgressEvent?
-    @State private var isAirPlayPickerPresented = false
+    @StateObject private var airPlaySession = AirPlayPlaybackSession()
     @State private var playingSeason: Int?
     @State private var playingEpisode: Int?
     @State private var isChromeVisible = true
@@ -40,7 +42,7 @@ struct PlayerView: View {
                 reloadToken: reloadToken,
                 isLoading: $isLoading,
                 errorMessage: $errorMessage,
-                isAirPlayPickerPresented: $isAirPlayPickerPresented,
+                airPlaySession: airPlaySession,
                 onMessage: handle
             )
             .ignoresSafeArea(edges: .bottom)
@@ -51,6 +53,19 @@ struct PlayerView: View {
             }
 
             topBar
+
+            if let deviceName = airPlaySession.connectedDeviceName {
+                airPlayConnectionIndicator(deviceName)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, 52)
+                    .padding(.trailing, 60)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .animation(
+                        reduceMotion ? nil : .easeInOut(duration: 0.2),
+                        value: airPlaySession.routeState
+                    )
+            }
 
             if let errorMessage {
                 failureCard(
@@ -72,14 +87,22 @@ struct PlayerView: View {
         .onAppear {
             playingSeason = item.season
             playingEpisode = item.episode
-            Self.activatePlaybackAudioSession()
+            airPlaySession.start(for: item)
             NFOrientation.enterPlayback()
             showChrome()
         }
         .onDisappear {
+            persistLatestProgress()
             chromeHideTask?.cancel()
             NFOrientation.exitPlayback()
-            Self.deactivatePlaybackAudioSession()
+            airPlaySession.stop()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                airPlaySession.refreshRouteState()
+            } else {
+                persistLatestProgress()
+            }
         }
         .onChange(of: errorMessage) { _, newValue in
             if newValue != nil {
@@ -145,6 +168,19 @@ struct PlayerView: View {
         .opacity(isChromeVisible ? 1 : 0)
         .allowsHitTesting(isChromeVisible)
         .animation(.easeInOut(duration: 0.25), value: isChromeVisible)
+    }
+
+    private func airPlayConnectionIndicator(_ deviceName: String) -> some View {
+        Label(deviceName, systemImage: "airplayvideo")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .background(.ultraThinMaterial, in: Capsule())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Playing on \(deviceName)")
     }
 
     private var titleLine: String {
@@ -258,11 +294,11 @@ struct PlayerView: View {
         persistLatestProgress()
         chromeHideTask?.cancel()
         isChromeVisible = true
-        isAirPlayPickerPresented = true
+        airPlaySession.willPresentRoutePicker()
     }
 
     private func endAirPlayHandoff() {
-        isAirPlayPickerPresented = false
+        airPlaySession.didEndPresentingRoutePicker()
         showChrome()
     }
 
@@ -276,6 +312,8 @@ struct PlayerView: View {
             withAnimation(.easeOut(duration: 0.2)) {
                 isSourceUnavailable = true
             }
+        case .mediaCommandFailure(let command):
+            airPlaySession.recordMediaCommandFailure(command)
         case .progress(let event):
             handleProgress(event)
         }
@@ -285,6 +323,7 @@ struct PlayerView: View {
         // Only act on events for the title we launched (ignore unrelated frames).
         guard event.id.isEmpty || event.id == item.tmdbId else { return }
         latestProgressEvent = event
+        airPlaySession.receive(event)
 
         if item.type == .tv {
             playingSeason = event.season ?? playingSeason
@@ -343,19 +382,6 @@ struct PlayerView: View {
             positionSeconds: event.currentTime,
             durationSeconds: event.duration
         )
-    }
-
-    // MARK: - Audio session
-
-    /// Lets the stream play with sound even when the ring/silent switch is on.
-    private static func activatePlaybackAudioSession() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .moviePlayback)
-        try? session.setActive(true)
-    }
-
-    private static func deactivatePlaybackAudioSession() {
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }
 
