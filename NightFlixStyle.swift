@@ -352,7 +352,7 @@ enum NightFlixStyle {
 
     // Nightflix is dark-only, so these are fixed dark values rather than
     // light/dark pairs.
-    static let backgroundColor = Color.black
+    static let backgroundColor = Color(red: 5 / 255, green: 11 / 255, blue: 28 / 255)
     static let cardColor = Color(red: 27 / 255, green: 27 / 255, blue: 31 / 255)
     static let fieldColor = Color.black.opacity(0.35)
     static let primaryTextColor = Color.white

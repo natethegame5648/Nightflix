@@ -6,7 +6,7 @@ import SwiftUI
 enum NF {
     // MARK: Palette
 
-    static let canvas = Color.black
+    static let canvas = Color(red: 5 / 255, green: 11 / 255, blue: 28 / 255)
     /// Sheets and raised panels.
     static let surface = Color(white: 0.11)
     /// Fields, secondary buttons and placeholders.
