@@ -21,7 +21,7 @@ concurrency:
 jobs:
   update:
     name: Build and publish stable release
-    runs-on: macos-latest
+    runs-on: macos-15-intel
 
     steps:
       - name: Checkout
