@@ -24,6 +24,8 @@ struct PlayerView: View {
     @State private var isSourceUnavailable = false
     @State private var reloadToken = 0
     @State private var lastPersistedSeconds: Double = -.greatestFiniteMagnitude
+    @State private var latestProgressEvent: PlayerProgressEvent?
+    @State private var isAirPlayPickerPresented = false
     @State private var playingSeason: Int?
     @State private var playingEpisode: Int?
     @State private var isChromeVisible = true
@@ -38,6 +40,7 @@ struct PlayerView: View {
                 reloadToken: reloadToken,
                 isLoading: $isLoading,
                 errorMessage: $errorMessage,
+                isAirPlayPickerPresented: $isAirPlayPickerPresented,
                 onMessage: handle
             )
             .ignoresSafeArea(edges: .bottom)
@@ -103,7 +106,11 @@ struct PlayerView: View {
                 HStack {
                     Spacer()
 
-                    AirPlayRoutePicker(accent: UIColor(accent))
+                    AirPlayRoutePicker(
+                        accent: UIColor(accent),
+                        onWillPresent: beginAirPlayHandoff,
+                        onDidEnd: endAirPlayHandoff
+                    )
                         .frame(width: 44, height: 44)
 
                     Button {
@@ -247,6 +254,18 @@ struct PlayerView: View {
         dismiss()
     }
 
+    private func beginAirPlayHandoff() {
+        persistLatestProgress()
+        chromeHideTask?.cancel()
+        isChromeVisible = true
+        isAirPlayPickerPresented = true
+    }
+
+    private func endAirPlayHandoff() {
+        isAirPlayPickerPresented = false
+        showChrome()
+    }
+
     // MARK: - Player messages
 
     private func handle(_ message: PlayerBridgeMessage) {
@@ -265,6 +284,7 @@ struct PlayerView: View {
     private func handleProgress(_ event: PlayerProgressEvent) {
         // Only act on events for the title we launched (ignore unrelated frames).
         guard event.id.isEmpty || event.id == item.tmdbId else { return }
+        latestProgressEvent = event
 
         if item.type == .tv {
             playingSeason = event.season ?? playingSeason
@@ -287,7 +307,25 @@ struct PlayerView: View {
         if isTick, abs(event.currentTime - lastPersistedSeconds) < Self.persistThreshold {
             return
         }
-        guard event.currentTime > 0 else { return }
+        persistProgress(event)
+    }
+
+    private func persistLatestProgress() {
+        guard let latestProgressEvent,
+              latestProgressEvent.currentTime > 0,
+              let continueWatchingManager else { return }
+
+        if item.type == .movie,
+           latestProgressEvent.kind == .ended || latestProgressEvent.fraction >= Self.completionFraction {
+            continueWatchingManager.markFinished(type: item.type, tmdbId: item.tmdbId)
+            return
+        }
+
+        persistProgress(latestProgressEvent)
+    }
+
+    private func persistProgress(_ event: PlayerProgressEvent) {
+        guard event.currentTime > 0, let continueWatchingManager else { return }
         lastPersistedSeconds = event.currentTime
 
         let season = event.season ?? playingSeason ?? item.season
@@ -323,17 +361,44 @@ struct PlayerView: View {
 
 private struct AirPlayRoutePicker: UIViewRepresentable {
     let accent: UIColor
+    let onWillPresent: () -> Void
+    let onDidEnd: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onWillPresent: onWillPresent, onDidEnd: onDidEnd)
+    }
 
     func makeUIView(context: Context) -> AVRoutePickerView {
         let routePicker = AVRoutePickerView()
         routePicker.tintColor = .white
         routePicker.activeTintColor = accent
         routePicker.accessibilityLabel = "AirPlay"
+        routePicker.delegate = context.coordinator
         return routePicker
     }
 
     func updateUIView(_ routePicker: AVRoutePickerView, context: Context) {
         routePicker.activeTintColor = accent
+        context.coordinator.onWillPresent = onWillPresent
+        context.coordinator.onDidEnd = onDidEnd
+    }
+
+    final class Coordinator: NSObject, AVRoutePickerViewDelegate {
+        var onWillPresent: () -> Void
+        var onDidEnd: () -> Void
+
+        init(onWillPresent: @escaping () -> Void, onDidEnd: @escaping () -> Void) {
+            self.onWillPresent = onWillPresent
+            self.onDidEnd = onDidEnd
+        }
+
+        func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+            onWillPresent()
+        }
+
+        func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+            onDidEnd()
+        }
     }
 }
 

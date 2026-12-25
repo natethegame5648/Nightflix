@@ -8,6 +8,7 @@ struct WebView: UIViewRepresentable {
     var reloadToken: Int = 0
     @Binding var isLoading: Bool
     @Binding var errorMessage: String?
+    @Binding var isAirPlayPickerPresented: Bool
     /// Called on the main thread for every message the player page sends.
     var onMessage: ((PlayerBridgeMessage) -> Void)? = nil
 
@@ -15,7 +16,11 @@ struct WebView: UIViewRepresentable {
     private static let messageHandlerName = "nightflixPlayerEvents"
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(isLoading: $isLoading, errorMessage: $errorMessage, onMessage: onMessage)
+        Coordinator(
+            isLoading: $isLoading,
+            errorMessage: $errorMessage,
+            onMessage: onMessage
+        )
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -71,6 +76,7 @@ struct WebView: UIViewRepresentable {
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.onMessage = onMessage
+        context.coordinator.setMediaPlaybackSuspended(isAirPlayPickerPresented, in: webView)
         context.coordinator.load(url, reloadToken: reloadToken, in: webView)
     }
 
@@ -385,6 +391,7 @@ struct WebView: UIViewRepresentable {
         var onMessage: ((PlayerBridgeMessage) -> Void)?
         private var requestedURL: URL?
         private var requestedReloadToken: Int?
+        private var isMediaPlaybackSuspended = false
         /// The provider's "brand" label (e.g. `vidfast` for vidfast.vc), so the page may
         /// hop between the provider's own mirror domains but not to unrelated sites.
         private var allowedBrandLabel: String?
@@ -418,6 +425,12 @@ struct WebView: UIViewRepresentable {
             allowedBrandLabel = Self.brandLabel(of: url.host)
             updateState(isLoading: true, errorMessage: nil)
             webView.load(URLRequest(url: url))
+        }
+
+        func setMediaPlaybackSuspended(_ suspended: Bool, in webView: WKWebView) {
+            guard isMediaPlaybackSuspended != suspended else { return }
+            isMediaPlaybackSuspended = suspended
+            webView.setAllMediaPlaybackSuspended(suspended, completionHandler: nil)
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
