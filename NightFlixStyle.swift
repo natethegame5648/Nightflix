@@ -439,14 +439,14 @@ enum StreamingProviderURLBuilder {
     }
 
     /// VidFast player parameters (see the VidFast embed docs):
-    /// - `autoPlay` starts the stream as soon as the page is ready.
+    /// - `autoPlay=false` waits for a user gesture, avoiding muted autoplay in WKWebView.
     /// - `theme` tints the player to the app accent (hex, no `#`).
     /// - `title=false` hides VidFast's own title, since the app draws its own.
     /// - `chromecast=false` hides the Cast button, which can't work inside the app.
-    /// - `nextButton` / `autoNext` give series a "Next Episode" button and autoplay.
+    /// - `nextButton` shows the next-episode control; `autoNext=false` avoids muted autoplay.
     private static func playbackQueryItems(isSeries: Bool) -> [URLQueryItem] {
         var items = [
-            URLQueryItem(name: "autoPlay", value: "true"),
+            URLQueryItem(name: "autoPlay", value: "false"),
             URLQueryItem(name: "theme", value: NightFlixUserConfiguration.effectiveAccentColorHex.uppercased()),
             URLQueryItem(name: "title", value: "false"),
             URLQueryItem(name: "poster", value: "true"),
@@ -456,7 +456,7 @@ enum StreamingProviderURLBuilder {
         if isSeries {
             items.append(contentsOf: [
                 URLQueryItem(name: "nextButton", value: "true"),
-                URLQueryItem(name: "autoNext", value: "true")
+                URLQueryItem(name: "autoNext", value: "false")
             ])
         }
 

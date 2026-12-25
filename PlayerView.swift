@@ -456,7 +456,7 @@ struct NFLoadingRing: View {
             type: .movie,
             title: "Sample Movie",
             tmdbId: "533535",
-            generatedURL: URL(string: "https://vidfast.vc/movie/533535?autoPlay=true")!
+            generatedURL: URL(string: "https://vidfast.vc/movie/533535?autoPlay=false")!
         )
     )
 }

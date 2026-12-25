@@ -30,10 +30,8 @@ struct WebView: UIViewRepresentable {
         configuration.allowsInlineMediaPlayback = true
         configuration.allowsAirPlayForMediaPlayback = true
         configuration.allowsPictureInPictureMediaPlayback = true
-        configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        // Present as Mobile Safari so providers serve their regular mobile player.
-        configuration.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
 
         let contentController = configuration.userContentController
         contentController.add(
