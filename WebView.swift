@@ -242,8 +242,8 @@ struct WebView: UIViewRepresentable {
         let airPlaySession: AirPlayPlaybackSession
         private var requestedURL: URL?
         private var requestedReloadToken: Int?
-        /// The provider's "brand" label (e.g. `vidfast` for vidfast.vc), so the page may
-        /// hop between the provider's own mirror domains but not to unrelated sites.
+        /// The provider's "brand" label, used to keep new-window player links in this
+        /// WebView without opening unrelated pop-ups.
         private var allowedBrandLabel: String?
 
         init(
@@ -292,31 +292,21 @@ struct WebView: UIViewRepresentable {
             decidePolicyFor navigationAction: WKNavigationAction,
             decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
         ) {
-            // Never open new windows or tabs (pop-ups / pop-unders).
-            guard let targetFrame = navigationAction.targetFrame else {
-                decisionHandler(.cancel)
-                return
-            }
-
-            // Keep the top-level page on the provider: block redirects of the whole
-            // player to other sites. Embedded frames (stream servers) stay free.
-            if targetFrame.isMainFrame,
-               let host = navigationAction.request.url?.host,
-               let allowedBrandLabel,
-               Self.brandLabel(of: host) != allowedBrandLabel {
-                decisionHandler(.cancel)
-                return
+            // Providers may open the actual player in a new window or redirect the
+            // main frame to a different host. Reuse this WebView for same-provider
+            // pop-ups; allow normal main-frame redirects so provider handoffs can work.
+            if navigationAction.targetFrame == nil {
+                guard let url = navigationAction.request.url,
+                      url.scheme?.lowercased() == "https",
+                      let allowedBrandLabel,
+                      Self.brandLabel(of: url.host) == allowedBrandLabel else {
+                    logger.info("Blocked an unrelated or non-HTTPS player pop-up.")
+                    decisionHandler(.cancel)
+                    return
+                }
             }
 
             decisionHandler(.allow)
-        }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            handleLoadFailure(error, in: webView)
-        }
-
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            handleLoadFailure(error, in: webView)
         }
 
         func webView(
@@ -325,7 +315,24 @@ struct WebView: UIViewRepresentable {
             for navigationAction: WKNavigationAction,
             windowFeatures: WKWindowFeatures
         ) -> WKWebView? {
+            guard navigationAction.targetFrame == nil,
+                  let url = navigationAction.request.url,
+                  url.scheme?.lowercased() == "https",
+                  let allowedBrandLabel,
+                  Self.brandLabel(of: url.host) == allowedBrandLabel else {
+                return nil
+            }
+
+            webView.load(navigationAction.request)
             return nil
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            handleLoadFailure(error, in: webView)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            handleLoadFailure(error, in: webView)
         }
 
         private func handleLoadFailure(_ error: Error, in webView: WKWebView) {
