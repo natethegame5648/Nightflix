@@ -114,60 +114,66 @@ struct PlayerView: View {
     // MARK: - Chrome
 
     private var topBar: some View {
-        VStack(spacing: 0) {
-            ZStack {
+        ZStack(alignment: .top) {
+            VStack(spacing: 0) {
                 Text(titleLine)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .padding(.horizontal, 72)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
                     .shadow(color: .black.opacity(0.6), radius: 6)
-                    .allowsHitTesting(false)
-
-                // Keep app controls top-right: VidFast keeps its server picker in the
-                // top-left corner.
-                HStack {
-                    Spacer()
-
-                    AirPlayRoutePicker(
-                        accent: UIColor(accent),
-                        onWillPresent: beginAirPlayHandoff,
-                        onDidEnd: endAirPlayHandoff
-                    )
-                        .frame(width: 44, height: 44)
-
-                    Button {
-                        close()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                            .shadow(color: .black.opacity(0.6), radius: 6)
+                    .background(alignment: .top) {
+                        LinearGradient(
+                            colors: [.black.opacity(0.72), .black.opacity(0.35), .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 110)
+                        .ignoresSafeArea(edges: .top)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close player")
+
+                Spacer(minLength: 0)
+            }
+            .allowsHitTesting(false)
+
+            // Keep app controls top-right: VidFast keeps its server picker in the
+            // top-left corner. Only these controls receive touches; the rest of the
+            // full-screen overlay passes taps through to the provider's player.
+            HStack {
+                Spacer()
+
+                AirPlayRoutePicker(
+                    accent: UIColor(accent),
+                    onWillPresent: beginAirPlayHandoff,
+                    onDidEnd: endAirPlayHandoff
+                )
+                .frame(width: 44, height: 44)
+
+                Button {
+                    close()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                        .shadow(color: .black.opacity(0.6), radius: 6)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close player")
             }
             .padding(.horizontal, 8)
             .padding(.top, 4)
-            .background(alignment: .top) {
-                LinearGradient(
-                    colors: [.black.opacity(0.72), .black.opacity(0.35), .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 110)
-                .ignoresSafeArea(edges: .top)
-                .allowsHitTesting(false)
-            }
-
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .topTrailing)
+            .allowsHitTesting(isChromeVisible)
         }
         .opacity(isChromeVisible ? 1 : 0)
-        .allowsHitTesting(isChromeVisible)
-        .animation(.easeInOut(duration: 0.25), value: isChromeVisible)
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: 0.25),
+            value: isChromeVisible
+        )
     }
 
     private func airPlayConnectionIndicator(_ deviceName: String) -> some View {

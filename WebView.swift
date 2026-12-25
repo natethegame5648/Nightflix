@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import OSLog
 
 /// SwiftUI wrapper around WKWebView so the provider's player stays integrated in the app.
 struct WebView: UIViewRepresentable {
@@ -389,6 +390,10 @@ struct WebView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+        private let logger = Logger(
+            subsystem: Bundle.main.bundleIdentifier ?? "NightFlix",
+            category: "Player"
+        )
         @Binding private var isLoading: Bool
         @Binding private var errorMessage: String?
         var onMessage: ((PlayerBridgeMessage) -> Void)?
@@ -487,7 +492,27 @@ struct WebView: UIViewRepresentable {
                 return
             }
 
-            updateState(isLoading: false, errorMessage: error.localizedDescription)
+            logger.error("The provider player failed to load: \(error.localizedDescription, privacy: .private)")
+            updateState(isLoading: false, errorMessage: Self.userFacingMessage(for: error))
+        }
+
+        private static func userFacingMessage(for error: Error) -> String {
+            let nsError = error as NSError
+            guard nsError.domain == NSURLErrorDomain else {
+                return "The provider couldn't load the player. Try again or choose another provider."
+            }
+
+            switch nsError.code {
+            case URLError.Code.notConnectedToInternet.rawValue,
+                 URLError.Code.networkConnectionLost.rawValue,
+                 URLError.Code.cannotFindHost.rawValue,
+                 URLError.Code.cannotConnectToHost.rawValue:
+                return "Check your internet connection and try again."
+            case URLError.Code.timedOut.rawValue:
+                return "The provider took too long to respond. Try again."
+            default:
+                return "The provider couldn't load the player. Try again or choose another provider."
+            }
         }
 
         private func updateState(isLoading newIsLoading: Bool? = nil, errorMessage newErrorMessage: String? = nil) {

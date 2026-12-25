@@ -122,11 +122,12 @@ struct PlayerProgressEvent: Equatable {
             guard let data = root["data"] as? [String: Any] else { return nil }
 
             let eventName = (data["event"] as? String)?.lowercased() ?? ""
+            guard let kind = Kind(rawValue: eventName) else { return nil }
             let currentTime = PlayerPayload.double(data["currentTime"]) ?? 0
             let duration = PlayerPayload.double(data["duration"]) ?? 0
 
             self.init(
-                kind: Kind(rawValue: eventName) ?? .timeUpdate,
+                kind: kind,
                 currentTime: currentTime,
                 duration: duration,
                 progress: duration > 0 ? (currentTime / duration) * 100 : 0,
@@ -180,7 +181,9 @@ private enum PlayerPayload {
         case let number as Int:
             return number
         case let number as Double:
-            guard number.isFinite else { return nil }
+            guard number.isFinite,
+                  number >= Double(Int.min),
+                  number < Double(Int.max) else { return nil }
             return Int(number)
         case let string as String:
             return Int(string)
